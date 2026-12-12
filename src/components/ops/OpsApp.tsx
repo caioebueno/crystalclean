@@ -22,6 +22,7 @@ import {
   fullName,
   genVisits,
   holiday,
+  inPlan,
   newId,
   oAdd,
   oCount,
@@ -39,7 +40,9 @@ import {
   oTown,
   planName,
   planStats,
+  retirePlanVisits,
   splitName,
+  upcomingOf,
   type CustStatus,
   type OFreq,
   type OpsCustomer,
@@ -59,7 +62,8 @@ type Sheet =
   | { kind: "visit"; vid: string; mode: VMode }
   | { kind: "fab" }
   | { kind: "addVisit" }
-  | { kind: "renew" | "change" | "cancelPlan"; cid: string }
+  | { kind: "renew" | "change" | "cancelPlan" | "deletePlan"; cid: string }
+  | { kind: "addPlan"; cid: string }
   | null;
 type CV = Visit & { cid: string; tentative?: boolean };
 type Toast = { text: string; actLabel?: string; act?: () => void; href?: string; hrefLabel?: string } | null;
@@ -125,6 +129,7 @@ const TAG_CLS: Record<CustStatus, string> = {
   Ended: "tag s-ended",
   Paused: "tag s-paused",
   Cancelled: "tag s-cancelled",
+  "No plan": "tag s-ended",
 };
 const V_TAG: Record<Visit["status"], string> = {
   scheduled: "Scheduled",
@@ -413,7 +418,9 @@ export function OpsApp({
     const c = custById(v.cid)!;
     if (v.tentative) return "Pending pick · " + (c.pending?.options ?? []).map(optShort).join(" or ");
     if (v.oneOff) return "One-off visit";
-    if (!c.plan || c.plan.type === "once") return "One-time";
+    if (!c.plan) return "Past visit";
+    if (v.pid && v.pid !== c.plan.id) return "Earlier plan";
+    if (c.plan.type === "once") return "One-time";
     const n = visitN(v);
     return O_FREQ[c.plan.freq] + (n ? " · " + n + (c.plan.term === "none" ? "" : " of " + statMap[v.cid].total) : "");
   };
@@ -494,10 +501,10 @@ export function OpsApp({
 
   /** Add one clean at the end of the plan (skip with "push the plan"). */
   const pushVisit = (c: OpsCustomer): OpsCustomer => {
-    const cnt = c.visits.filter((v) => !v.oneOff && countable(v)).sort(byDate);
+    const cnt = c.visits.filter((v) => inPlan(c)(v) && countable(v)).sort(byDate);
     const last = cnt[cnt.length - 1];
     if (!last || !c.plan || c.plan.type === "once") return c;
-    return { ...c, visits: c.visits.concat([{ id: newId(), date: nextOf(c.plan.freq, last.date), win: c.plan.win, t: c.plan.t, status: "scheduled", price: c.plan.price, paid: "", note: "", priv: "" }]) };
+    return { ...c, visits: c.visits.concat([{ id: newId(), date: nextOf(c.plan.freq, last.date), win: c.plan.win, t: c.plan.t, status: "scheduled", price: c.plan.price, paid: "", note: "", priv: "", ...(c.plan.id ? { pid: c.plan.id } : {}) }]) };
   };
 
   const bOpts = sv0?.tentative && svC?.pending ? svC.pending.options : [];
@@ -513,12 +520,12 @@ export function OpsApp({
   }
 
   /* ---------- Sheet: renew / change / cancel plan ---------- */
-  const rc = sheet && (sheet.kind === "renew" || sheet.kind === "change" || sheet.kind === "cancelPlan") ? custById(sheet.cid) : undefined;
+  const rc = sheet && (sheet.kind === "renew" || sheet.kind === "change" || sheet.kind === "cancelPlan" || sheet.kind === "deletePlan") ? custById(sheet.cid) : undefined;
   const rst = rc ? statMap[rc.id] : undefined;
 
   /* ---------- Customers list ---------- */
   const matches = (k: string, st: CustStatus) =>
-    k === "all" || (k === "active" && st === "Active") || (k === "pending" && st === "Pending pick") || (k === "ending" && st === "Ending soon") || (k === "ended" && (st === "Ended" || st === "Cancelled"));
+    k === "all" || (k === "active" && st === "Active") || (k === "pending" && st === "Pending pick") || (k === "ending" && st === "Ending soon") || (k === "ended" && (st === "Ended" || st === "Cancelled" || st === "No plan"));
   const qOn = (c: OpsCustomer) => {
     const s = q.trim().toLowerCase();
     return !s || fullName(c).toLowerCase().includes(s) || c.addr.toLowerCase().includes(s) || (!!digits(s) && digits(c.phone).includes(digits(s)));
@@ -608,7 +615,7 @@ export function OpsApp({
     if (!Number(cleanPrice(fm.price))) miss.push("a price");
     if (!fm.start) miss.push("a first date");
     if (miss.length) return setFErr("Add " + miss.join(", ") + " to save.");
-    const plan: Plan = { type: fm.planType, freq: fm.freq, term: fm.planType === "once" ? "1" : fm.term, price: cleanPrice(fm.price), win: fm.win, t: fm.t, start: fm.start };
+    const plan: Plan = { id: newId("p"), type: fm.planType, freq: fm.freq, term: fm.planType === "once" ? "1" : fm.term, price: cleanPrice(fm.price), win: fm.win, t: fm.t, start: fm.start };
     const nv = genVisits(plan, plan.start, oCount(plan.type, plan.freq, plan.term));
     const now = new Date().toISOString();
     const c: OpsCustomer = {
@@ -1263,12 +1270,12 @@ export function OpsApp({
     const w = (tStr("cWin") || p.win) as OWin;
     const from = tStr("cFrom") || (rst.next && !rst.next.pending ? rst.next.date : today);
     const price = tStr("cPrice", p.price);
-    const future = rc.visits.filter((v) => !v.oneOff && (v.status === "scheduled" || v.status === "rescheduled" || v.status === "paused") && v.date >= from).sort(byDate);
+    const future = rc.visits.filter((v) => inPlan(rc)(v) && (v.status === "scheduled" || v.status === "rescheduled" || v.status === "paused") && v.date >= from).sort(byDate);
     const dates = future.map((_, k) => oStep(f, from, k));
     const apply = () => {
       const plan: Plan = { ...p, freq: f, win: w, t: tStr("cT", p.t), price: cleanPrice(price) || p.price };
       const ids = new Set(future.map((v) => v.id));
-      const nv: Visit[] = dates.map((d, k) => ({ id: newId(), date: d, win: plan.win, t: plan.t, status: future[k].status === "paused" ? "paused" : "scheduled", price: plan.price, paid: "", note: "", priv: future[k].priv }));
+      const nv: Visit[] = dates.map((d, k) => ({ id: newId(), date: d, win: plan.win, t: plan.t, status: future[k].status === "paused" ? "paused" : "scheduled", price: plan.price, paid: "", note: "", priv: future[k].priv, ...(plan.id ? { pid: plan.id } : {}) }));
       mutate(rc.id, (c) => hist("Plan changed from " + oMD(from) + ": " + O_FREQ[f] + " · $" + plan.price + " per clean · " + oTime(plan.win, plan.t))({ ...c, plan, visits: c.visits.filter((v) => !ids.has(v.id)).concat(nv) }));
       setSheet(null);
       showToast({ text: "Plan updated from " + oMD(from) });
@@ -1341,6 +1348,205 @@ export function OpsApp({
         <div className="sh-f">
           <button type="button" className="btn btn-red btn-block" onClick={apply}>
             Yes, cancel the plan
+          </button>
+          <button type="button" className="linkbtn" style={{ alignSelf: "center" }} onClick={() => setSheet(null)}>
+            Keep plan
+          </button>
+        </div>
+      </>
+    );
+  };
+
+  const openAddPlan = (c: OpsCustomer) => {
+    const pp = c.plan;
+    setSheet({ kind: "addPlan", cid: c.id });
+    setTmp({ pCid: c.id, pType: "plan", pFreq: pp && pp.type === "plan" ? pp.freq : "biweekly", pTerm: "3", pPrice: pp ? pp.price : "", pStart: "", pWin: pp ? pp.win : "afternoon", pT: pp ? pp.t : "13:00" });
+  };
+
+  const renderAddPlan = () => {
+    if (sheet?.kind !== "addPlan") return null;
+    const pc = custById(sheet.cid || tStr("pCid"));
+    const pType = (tStr("pType") || "plan") as Plan["type"];
+    const pFreq = (tStr("pFreq") || "biweekly") as OFreq;
+    const pTerm = (tStr("pTerm") || "3") as Term;
+    const pWin = (tStr("pWin") || "afternoon") as OWin;
+    const pStart = tStr("pStart");
+    const pPrice = tStr("pPrice");
+    const isPlan = pType !== "once";
+    const pst = pc ? statMap[pc.id] : undefined;
+    const hasActive = !!pc?.plan && !pc.cancelled && !!pst && (pst.status === "Active" || pst.status === "Ending soon" || pst.status === "Paused");
+    const ongoing = isPlan && pTerm === "none";
+    const dates = pStart ? planDates(pType, pFreq, pTerm, pStart, ongoing ? 4 : undefined) : [];
+    const hol = dates.filter((d) => holiday(d));
+    const preview = !pStart
+      ? "Pick a first date to see the visits."
+      : (ongoing ? O_FREQ[pFreq] + " from " + oMD(pStart) + ", ongoing · $" + (pPrice || "—") + " per clean" : listPreview(dates, cleanPrice(pPrice))) +
+        (hol.length ? " · " + hol.map((d) => oMD(d) + " is " + holiday(d)).join(", ") : "");
+    const opts = custs.filter((c) => !c.virtual && !(c.pending && !c.plan));
+    const apply = () => {
+      const miss: string[] = [];
+      if (!pc) miss.push("a customer");
+      if (!Number(cleanPrice(pPrice))) miss.push("a price");
+      if (!pStart) miss.push("a first date");
+      if (miss.length || !pc) return setT({ pErr: "Add " + miss.join(", ") + " to continue." });
+      const plan: Plan = { id: newId("p"), type: pType, freq: pFreq, term: isPlan ? pTerm : "1", price: cleanPrice(pPrice), win: pWin, t: tStr("pT", "13:00"), start: pStart };
+      const nv = genVisits(plan, plan.start, oCount(plan.type, plan.freq, plan.term));
+      const drop = new Set(upcomingOf(pc).map((v) => v.id));
+      const pn = planName(plan);
+      mutate(pc.id, (c) =>
+        hist((hasActive ? "Plan replaced: " : "Plan added: ") + pn + " · $" + plan.price + (plan.type === "plan" ? " per clean" : ""))({
+          ...c,
+          plan,
+          cancelled: undefined,
+          paused: undefined,
+          lastPlan: c.plan ? planName(c.plan) : c.lastPlan,
+          visits: retirePlanVisits(c).filter((v) => !drop.has(v.id)).concat(nv),
+        }),
+      );
+      setSheet(null);
+      setCid(pc.id);
+      setView("customer");
+      showToast({
+        text: nv.length + (nv.length === 1 ? " visit" : " visits") + " added for " + pc.first,
+        actLabel: "See on calendar",
+        act: () => {
+          setView("cal");
+          setMode("week");
+          setSel(nv[0].date);
+          setSheet(null);
+          setToastState(null);
+          flashVisit(nv[0].id);
+        },
+      });
+    };
+    return (
+      <>
+        <div className="sh-b">
+          {!sheet.cid && (
+            <label>
+              <span className="lbl">Customer</span>
+              <select
+                className="input"
+                value={tStr("pCid")}
+                onChange={(e) => {
+                  const c = custById(e.target.value);
+                  setT({ pCid: e.target.value, pPrice: pPrice || c?.plan?.price || "", pErr: "" });
+                }}
+              >
+                <option value="">Choose a customer</option>
+                {opts.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {fullName(o)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {hasActive && pc?.plan && (
+            <div className="box">
+              {pc.first} already has a {planName(pc.plan)}. Adding this one replaces it: its upcoming visits come off the calendar and done visits stay in their history.
+            </div>
+          )}
+          <Seg
+            label="Plan type"
+            list={(
+              [
+                ["plan", "Plan"],
+                ["once", "One-time clean"],
+              ] as [Plan["type"], string][]
+            ).map(([k, label]) => ({ label, on: pType === k, pick: () => setT({ pType: k }) }))}
+          />
+          {isPlan && (
+            <>
+              <div>
+                <span className="lbl">Frequency</span>
+                <Chips list={freqChips(pFreq, (x) => setT({ pFreq: x }))} label="Frequency" />
+              </div>
+              <div>
+                <span className="lbl">Term</span>
+                <Chips list={termChips(pTerm, (x) => setT({ pTerm: x }))} label="Term" />
+              </div>
+            </>
+          )}
+          <div className="fgrid">
+            <label>
+              <span className="lbl">{isPlan ? "Price per clean" : "Price"}</span>
+              <input className="input" inputMode="decimal" placeholder="$" value={pPrice} onChange={(e) => setT({ pPrice: e.target.value, pErr: "" })} />
+            </label>
+            <label>
+              <span className="lbl">First date</span>
+              <input className="input" type="date" value={pStart} onChange={(e) => setT({ pStart: e.target.value, pErr: "" })} />
+            </label>
+          </div>
+          <div>
+            <span className="lbl">Arrival</span>
+            <Chips list={winChips(pWin, (w) => setT({ pWin: w }))} label="Arrival window" />
+          </div>
+          {pWin === "custom" && (
+            <label>
+              <span className="lbl">Arrival time</span>
+              <input className="input" type="time" value={tStr("pT", "13:00")} onChange={onTmp("pT")} style={{ maxWidth: 220 }} />
+            </label>
+          )}
+          <div className="preview">
+            <CalIcon />
+            <span>{preview}</span>
+          </div>
+          {tStr("pErr") && (
+            <div className="err" role="alert">
+              {tStr("pErr")}
+            </div>
+          )}
+        </div>
+        <div className="sh-f">
+          <button type="button" className="btn btn-block" onClick={apply}>
+            {pc ? "Add to " + pc.first + "'s calendar" : "Add to calendar"}
+          </button>
+        </div>
+      </>
+    );
+  };
+
+  const renderDeletePlan = () => {
+    if (!rc?.plan) return null;
+    const fut = upcomingOf(rc);
+    const pn = planName(rc.plan);
+    const apply = () => {
+      const prev = rc;
+      const ids = new Set(fut.map((v) => v.id));
+      mutate(rc.id, (c) =>
+        hist("Plan deleted: " + pn + (ids.size ? " · " + ids.size + " upcoming visits removed" : ""))({
+          ...c,
+          plan: null,
+          cancelled: undefined,
+          paused: undefined,
+          lastPlan: pn,
+          visits: retirePlanVisits(c).filter((v) => !ids.has(v.id)),
+        }),
+      );
+      setSheet(null);
+      showToast({
+        text: "Plan deleted" + (ids.size ? " · " + ids.size + " visits removed" : ""),
+        actLabel: "Undo",
+        act: () => {
+          mutate(prev.id, (c) => ({ ...prev, rev: c.rev, pending: c.pending, virtual: c.virtual, history: prev.history.concat([{ d: today, t: "Plan delete undone" }]) }));
+          setToastState(null);
+        },
+      });
+    };
+    return (
+      <>
+        <div className="sh-b">
+          <div className="box" style={{ background: "#FBEFEC", color: "#0E1F3D" }}>
+            Delete {rc.first}&apos;s {pn}? This removes the plan and {fut.length ? "its " + fut.length + (fut.length === 1 ? " upcoming visit" : " upcoming visits") : "it"} from the calendar.
+          </div>
+          <p className="quiet" style={{ margin: 0 }}>
+            Done visits stay in their history. To keep the cancelled visits listed instead, use Cancel plan.
+          </p>
+        </div>
+        <div className="sh-f">
+          <button type="button" className="btn btn-red btn-block" onClick={apply}>
+            Delete plan
           </button>
           <button type="button" className="linkbtn" style={{ alignSelf: "center" }} onClick={() => setSheet(null)}>
             Keep plan
@@ -1425,7 +1631,13 @@ export function OpsApp({
             ? "Change plan"
             : sheet?.kind === "cancelPlan"
               ? "Cancel plan"
-              : "";
+              : sheet?.kind === "deletePlan"
+                ? "Delete plan"
+                : sheet?.kind === "addPlan"
+                  ? sheet.cid && custById(sheet.cid)
+                    ? "Add a plan for " + custById(sheet.cid)!.first
+                    : "Add a plan"
+                  : "";
   // A visit sheet whose visit disappeared (e.g. plan changed) just closes.
   const sheetOn = !!sheet && !(sheet.kind === "visit" && !sv0);
 
@@ -1441,8 +1653,8 @@ export function OpsApp({
         : p.type === "once"
           ? "One-time · $" + p.price
           : O_FREQ[p.freq] + " · $" + p.price + firstTag(p) + " · " + (p.term === "none" ? "no end date" : p.term + "-month");
-    const hasPb = !pend && !!p && p.term !== "none";
-    const progress = pend ? c.pending!.sent : !p ? "" : p.term === "none" && p.type !== "once" ? st.done + " done · ongoing" : st.done + " of " + st.total + " done";
+    const hasPb = !pend && !!p && p.term !== "none" && st.status !== "Cancelled";
+    const progress = pend ? c.pending!.sent : !p ? (c.lastPlan ? "Last plan: " + c.lastPlan : "Add a plan anytime") : p.term === "none" && p.type !== "once" ? st.done + " done · ongoing" : st.done + " of " + st.total + " done";
     const next = st.next ? (st.next.pending ? "Reserved: " : "Next: ") + oShort(st.next.date) + ", " + oTime(st.next.win, st.next.t) : st.status === "Ended" && st.end ? "Last: " + oShort(st.end) : "No visits scheduled";
     return (
       <button type="button" className={pend ? "cc pend" : "cc"} onClick={() => openCust(c.id)}>
@@ -1495,6 +1707,8 @@ export function OpsApp({
       </button>
     );
     const tentV = allVisits.find((v) => v.cid === cuC.id && v.tentative);
+    const showPlan = !!p && !cuC.cancelled && st.status !== "Ended";
+    const showNoPlan = st.status !== "Pending pick" && !showPlan;
     return (
       <div className="cd">
         <div className="full">
@@ -1595,7 +1809,30 @@ export function OpsApp({
               </div>
             </section>
           )}
-          {p && (
+          {showNoPlan && (
+            <section className="card sec">
+              <div className="vtop">
+                <h2 className="h2">Plan</h2>
+                <span className={TAG_CLS[st.status]}>{st.status}</span>
+              </div>
+              <p className="vaddr" style={{ margin: 0, color: "#0E1F3D" }}>
+                {st.status === "Cancelled"
+                  ? "The " + (p ? planName(p) : "plan") + " was cancelled. Add a new plan to put visits back on the calendar."
+                  : st.status === "Ended"
+                    ? (p && p.type === "once" ? "Their one-time clean is done" : "Their plan ended") + (st.end ? " on " + oShort(st.end) : "") + ". Add a plan to book more visits."
+                    : "No plan right now" + (cuC.lastPlan ? " (last plan: " + cuC.lastPlan + ")" : "") + ". Add one to put visits on the calendar."}
+              </p>
+              {!cuC.virtual && (
+                <button type="button" className="btn btn-block" onClick={() => openAddPlan(cuC)}>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#0E1F3D" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  Add a plan
+                </button>
+              )}
+            </section>
+          )}
+          {p && showPlan && (
             <section className="card sec">
               <div className="vtop">
                 <h2 className="h2">Plan</h2>
@@ -1622,6 +1859,7 @@ export function OpsApp({
                 ]}
               />
               {!cuC.cancelled && (
+                <>
                 <div className="row">
                   {p.type === "plan" && (
                     <>
@@ -1638,10 +1876,16 @@ export function OpsApp({
                       Renew
                     </button>
                   )}
+                </div>
+                <div className="row" style={{ gap: 20, borderTop: "1px solid #E4DED3", paddingTop: 4 }}>
                   <button type="button" className="linkbtn" style={{ color: "#9A2A14" }} onClick={() => { setSheet({ kind: "cancelPlan", cid: cuC.id }); setTmp({}); }}>
                     {p.type === "once" ? "Cancel clean" : "Cancel plan"}
                   </button>
+                  <button type="button" className="linkbtn" style={{ color: "#9A2A14" }} onClick={() => { setSheet({ kind: "deletePlan", cid: cuC.id }); setTmp({}); }}>
+                    Delete plan
+                  </button>
                 </div>
+                </>
               )}
             </section>
           )}
@@ -2291,6 +2535,12 @@ export function OpsApp({
                         </svg>
                         Add customer
                       </button>
+                      <button type="button" className="mi" onClick={() => { setSheet({ kind: "addPlan", cid: "" }); setTmp({ pCid: "", pType: "plan", pFreq: "biweekly", pTerm: "3", pPrice: "", pStart: sel, pWin: "afternoon", pT: "13:00" }); }}>
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0E1F3D" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6" />
+                        </svg>
+                        Add a plan for a customer
+                      </button>
                       <Link className="mi" href="/admin/links/new">
                         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0E1F3D" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d={NAV_ICONS.links} />
@@ -2304,6 +2554,8 @@ export function OpsApp({
                 {sheet?.kind === "renew" && renderRenew()}
                 {sheet?.kind === "change" && renderChange()}
                 {sheet?.kind === "cancelPlan" && renderCancelPlan()}
+                {sheet?.kind === "deletePlan" && renderDeletePlan()}
+                {sheet?.kind === "addPlan" && renderAddPlan()}
               </section>
             </div>
           )}

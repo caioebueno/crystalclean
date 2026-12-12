@@ -1,7 +1,7 @@
 "use server";
 
 import { isAdmin } from "@/lib/adminAuth";
-import { FIXED_FIRST, LOST, REASONS, WON, getPipe, hasStage, linkStage, loadStages, normalizeStages, putPipe, saveStages, stageName, type PipeState, type StageDef } from "@/lib/pipeline";
+import { FIXED_FIRST, LOST, REASONS, WON, getLeadNote, getPipe, putLeadNote, hasStage, linkStage, loadStages, normalizeStages, putPipe, saveStages, stageName, type LeadNote, type PipeState, type StageDef } from "@/lib/pipeline";
 
 type Res = { ok: true; state: PipeState } | { ok: false; error: string };
 const signedOut = { ok: false as const, error: "You were signed out. Sign in again at /admin." };
@@ -77,5 +77,29 @@ export async function saveStagesAction(input: unknown): Promise<{ ok: true; stag
   } catch (e) {
     console.error("[pipeline] stages save failed", e);
     return { ok: false, error: "Could not save the columns. Try again." };
+  }
+}
+
+/**
+ * Set or clear the "Contact again" date, or save the private notes, for one request.
+ * `fu`: a YYYY-MM-DD date, "" to clear, or undefined to leave it. `memo`: the notes, or undefined to leave them.
+ */
+export async function saveLeadNoteAction(id: string, patch: { fu?: string; memo?: string }, histText?: string): Promise<{ ok: true; note: LeadNote } | { ok: false; error: string }> {
+  if (!(await isAdmin())) return signedOut;
+  if (typeof id !== "string" || !id || id.length > 80) return { ok: false, error: "Missing request." };
+  const fu = patch?.fu;
+  if (fu !== undefined && fu !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(String(fu))) return { ok: false, error: "Pick a valid date." };
+  try {
+    const base: LeadNote = (await getLeadNote(id)) ?? { hist: [] };
+    const next: LeadNote = {
+      fu: fu === undefined ? base.fu : fu || undefined,
+      memo: patch?.memo === undefined ? base.memo : String(patch.memo).slice(0, 2000) || undefined,
+      hist: histText ? [...base.hist, { at: new Date().toISOString(), t: String(histText).slice(0, 200) }].slice(-30) : base.hist,
+    };
+    await putLeadNote(id, next);
+    return { ok: true, note: next };
+  } catch (e) {
+    console.error("[pipeline] note save failed", e);
+    return { ok: false, error: "Could not save. Check your connection and try again." };
   }
 }

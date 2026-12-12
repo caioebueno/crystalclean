@@ -168,3 +168,18 @@
 .sb .k-head,.sb .k-warn,.sb .k-stats,.sb .k-colnav{flex-shrink:0}
 .sb .k-board{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 @container (min-width: 861px){.sb .k-board{overflow-y:hidden}}
+
+/* Contact again reminders and notes (website-design/leads.html). */
+.sb .k-fu{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:32px;padding:0 10px;border-radius:999px;border:0;background:var(--cream);color:var(--navy);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.sb .k-fu.k-due{background:var(--goldbg);color:var(--goldt);box-shadow:inset 0 0 0 1.5px var(--gold)}
+.sb .k-fu.k-late{background:#F7E1DC;color:#9A2A14}
+.sb .k-lnote{display:flex;gap:6px;margin:0;font-size:14px;color:var(--slate);line-height:1.4}
+.sb .k-lnote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.sb .k-duebar{flex-shrink:0;margin:12px 16px 0;display:flex;align-items:center;gap:10px;background:var(--goldbg);border:1.5px solid var(--gold);border-radius:16px;padding:6px 6px 6px 14px;font-size:15px;color:var(--navy)}
+.sb .k-duebar .k-tx{flex:1;min-width:0}
+.sb .k-duebar button{min-height:40px;padding:0 14px;border-radius:999px;border:0;background:#fff;font:inherit;font-weight:700;font-size:14px;color:var(--navy);cursor:pointer;box-shadow:inset 0 0 0 1.5px var(--navy);white-space:nowrap}
+.sb .k-duebar button.k-on{background:var(--navy);color:#fff}
+.sb .k-fusec{display:flex;flex-direction:column;gap:10px;background:var(--cream);border-radius:16px;padding:14px}
+.sb .k-fuset{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:15px}
+.sb .k-fuset > span{display:inline-flex;align-items:center;gap:6px}
+@container (min-width: 861px){.sb .k-duebar{margin:12px 28px 0}}

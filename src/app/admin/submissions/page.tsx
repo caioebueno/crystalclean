@@ -4,7 +4,7 @@ import { listSubmissions, storageConfigured, type Submission } from "@/lib/submi
 import { AdminShell, requireAdmin } from "@/components/booking/AdminShell";
 import { tagFor, type BookingLink } from "@/lib/booking";
 import { listLinks } from "@/lib/bookingStore";
-import { DEFAULT_STAGES, effectiveState, loadPipeline, loadStages, type PipeState, type StageDef } from "@/lib/pipeline";
+import { DEFAULT_STAGES, effectiveState, loadLeadNotes, loadPipeline, loadStages, type LeadNote, type PipeState, type StageDef } from "@/lib/pipeline";
 import { SubmissionsBoard } from "@/components/submissions/SubmissionsBoard";
 import type { BoardLead } from "@/components/submissions/types";
 import "../admin.css";
@@ -109,7 +109,7 @@ function Card({ s, link }: { s: Submission; link?: BookingLink }) {
   );
 }
 
-function toLead(stages: StageDef[], s: Submission, link: BookingLink | undefined, saved: PipeState | undefined): BoardLead {
+function toLead(stages: StageDef[], s: Submission, link: BookingLink | undefined, saved: PipeState | undefined, note: LeadNote | undefined): BoardLead {
   const d = s.data;
   const phone = val(d.phone);
   const zip = val(d.zip);
@@ -142,6 +142,7 @@ function toLead(stages: StageDef[], s: Submission, link: BookingLink | undefined
     link: link ? { id: link.id, tag: tagFor(link), customerId: link.customerId } : undefined,
     saved: saved ?? null,
     state: effectiveState(stages, saved, link, s.receivedAt),
+    note: note ?? { hist: [] },
   };
 }
 
@@ -191,14 +192,15 @@ export default async function SubmissionsPage({ searchParams }: { searchParams: 
 
   let pipe: Awaited<ReturnType<typeof loadPipeline>> = {};
   let stages: StageDef[] = DEFAULT_STAGES;
+  let notes: Record<string, LeadNote> = {};
   let pipeErr = "";
   try {
-    [pipe, stages] = await Promise.all([loadPipeline(), loadStages()]);
+    [pipe, stages, notes] = await Promise.all([loadPipeline(), loadStages(), loadLeadNotes()]);
   } catch (e) {
     console.error("[pipeline] load failed", e);
     pipeErr = "Couldn't load board stages, so every request shows as New for now.";
   }
-  const leads = subs.filter((s) => s.kind === "quote").map((s) => toLead(stages, s, linkFor(s.id), pipe[s.id]));
+  const leads = subs.filter((s) => s.kind === "quote").map((s) => toLead(stages, s, linkFor(s.id), pipe[s.id], notes[s.id]));
 
   return (
     <AdminShell tab="subs">

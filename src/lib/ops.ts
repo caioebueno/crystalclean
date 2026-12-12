@@ -18,6 +18,8 @@ export type VisitStatus = "scheduled" | "done" | "skipped" | "rescheduled" | "ca
 export type Paid = "" | "Cash" | "Zelle" | "Card" | "Not yet";
 
 export type Plan = {
+  /** Set on plans added since plans got ids; visits placed by this plan carry it as `pid`. */
+  id?: string;
   type: "once" | "plan";
   freq: OFreq;
   term: Term;
@@ -42,6 +44,8 @@ export type Visit = {
   /** Private notes for this visit (gate code, dog in backyard). */
   priv: string;
   oneOff?: boolean;
+  /** The plan that placed this visit. Visits from an earlier (deleted or replaced) plan don't count toward the current one. */
+  pid?: string;
 };
 
 export type HistItem = { d: string; t: string };
@@ -72,6 +76,8 @@ export type OpsCustomer = {
   plan: Plan | null;
   paused?: boolean;
   cancelled?: boolean;
+  /** Name of the plan they had before it was deleted or replaced, e.g. "Every 2 weeks · 3-month plan". */
+  lastPlan?: string;
   history: HistItem[];
   visits: Visit[];
   /** Booking links that belong to this customer. */
@@ -236,7 +242,7 @@ export const newId = (prefix = "v") => prefix + Date.now().toString(36).slice(-5
 export const genVisits = (plan: Plan, from: string, n: number): Visit[] => {
   const out: Visit[] = [];
   for (let k = 0; k < n; k++) {
-    out.push({ id: newId(), date: oStep(plan.type === "once" ? "weekly" : plan.freq, from, k), win: plan.win, t: plan.t, status: "scheduled", price: plan.price, paid: "", note: "", priv: "" });
+    out.push({ id: newId(), date: oStep(plan.type === "once" ? "weekly" : plan.freq, from, k), win: plan.win, t: plan.t, status: "scheduled", price: plan.price, paid: "", note: "", priv: "", ...(plan.id ? { pid: plan.id } : {}) });
   }
   return out;
 };
@@ -244,11 +250,26 @@ export const genVisits = (plan: Plan, from: string, n: number): Visit[] => {
 export const countable = (v: Visit) => v.status === "scheduled" || v.status === "done" || v.status === "rescheduled" || v.status === "paused";
 export const byDate = (a: { date: string }, b: { date: string }) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
-export type CustStatus = "Active" | "Pending pick" | "Ending soon" | "Ended" | "Paused" | "Cancelled";
+export type CustStatus = "Active" | "Pending pick" | "Ending soon" | "Ended" | "Paused" | "Cancelled" | "No plan";
+
+/** Visits that belong to the customer's current plan (not one-offs, not from an earlier plan). */
+export const inPlan = (c: Pick<OpsCustomer, "plan">) => (v: Visit) => !v.oneOff && (!c.plan || !v.pid || v.pid === c.plan.id);
+
+/** Visits still to come that a plan placed (and Delete or a new plan takes off the calendar). */
+export const upcomingOf = (c: OpsCustomer) => (c.plan ? c.visits.filter((v) => inPlan(c)(v) && (v.status === "scheduled" || v.status === "rescheduled" || v.status === "paused")) : []);
+
+/**
+ * Before a plan is deleted or replaced: tag the visits that don't name a plan yet with the old plan,
+ * so they stay in history without counting toward the next plan.
+ */
+export const retirePlanVisits = (c: OpsCustomer): Visit[] => {
+  const old = c.plan?.id || "old";
+  return c.visits.map((v) => (!v.oneOff && !v.pid ? { ...v, pid: old } : v));
+};
 
 /** Progress and status of a customer's plan, as the design defines them. */
 export function planStats(c: OpsCustomer, today: string) {
-  const cnt = c.visits.filter((v) => !v.oneOff && countable(v)).sort(byDate);
+  const cnt = c.visits.filter((v) => inPlan(c)(v) && countable(v)).sort(byDate);
   const done = cnt.filter((v) => v.status === "done").length;
   const total = cnt.length;
   const end = total ? cnt[total - 1].date : "";
@@ -258,9 +279,10 @@ export function planStats(c: OpsCustomer, today: string) {
   const p = c.plan;
   let status: CustStatus = "Active";
   if (c.pending && !p) status = "Pending pick";
+  else if (!p) status = c.cancelled ? "Cancelled" : "No plan";
   else if (c.cancelled) status = "Cancelled";
   else if (c.paused) status = "Paused";
-  else if (!p || total - done <= 0) status = "Ended";
+  else if (total - done <= 0) status = "Ended";
   else if (
     p.type !== "once" &&
     p.term !== "none" &&

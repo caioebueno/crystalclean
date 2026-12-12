@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { moveLeadAction, restoreLeadAction, saveStagesAction } from "@/app/admin/submissions/actions";
-import { MAX_LABEL, MAX_MIDDLE, REASONS, isFixed, linkStage, nextOf, stageName, type PipeState, type Stage, type StageDef } from "@/lib/pipelineStages";
+import { moveLeadAction, restoreLeadAction, saveLeadNoteAction, saveStagesAction } from "@/app/admin/submissions/actions";
+import { oAdd, oF, todayIso } from "@/lib/ops";
+import { MAX_LABEL, MAX_MIDDLE, REASONS, isFixed, linkStage, nextOf, stageName, type LeadNote, type PipeState, type Stage, type StageDef } from "@/lib/pipelineStages";
 import type { BoardLead } from "./types";
 import "./board.css";
 
@@ -47,6 +48,16 @@ const Phone = () => (
 const Bubble = () => (
   <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="#0E1F3D" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M20 12a8 8 0 0 1-11.6 7.1L4 20.5l1.3-4A8 8 0 1 1 20 12z" />
+  </svg>
+);
+const Bell = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />
+  </svg>
+);
+const NoteIcon = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }}>
+    <path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4" />
   </svg>
 );
 const Dots = () => (
@@ -95,6 +106,8 @@ export function SubmissionsBoard({ stages: initialStages, leads: initial, now: s
   const [dragId, setDragId] = useState("");
   const [over, setOver] = useState("");
   const [flash, setFlash] = useState("");
+  const [dueOnly, setDueOnly] = useState(false);
+  const [memo, setMemo] = useState("");
   const tt = useRef<ReturnType<typeof setTimeout>>(undefined);
   const ft = useRef<ReturnType<typeof setTimeout>>(undefined);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -122,6 +135,38 @@ export function SubmissionsBoard({ stages: initialStages, leads: initial, now: s
   };
 
   const patch = (id: string, saved: PipeState | null, state: PipeState) => setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, saved, state } : l)));
+  const setNote = (id: string, note: LeadNote) => setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, note } : l)));
+
+  /* ---------- Contact again ---------- */
+  const today = todayIso(new Date(now));
+  const fmtD = (d: string, o?: Intl.DateTimeFormatOptions) => oF(d, o ?? { weekday: "short", month: "short", day: "numeric" });
+  const fuText = (d: string) =>
+    d === today ? "Contact again today" : d < today ? "Contact again · overdue since " + fmtD(d, { month: "short", day: "numeric" }) : d === oAdd(today, 1) ? "Contact again tomorrow" : "Contact again " + fmtD(d);
+  const isOpen = (l: BoardLead) => l.state.stage !== "won" && l.state.stage !== "lost";
+  const isDue = (l: BoardLead) => !!l.note.fu && l.note.fu <= today && isOpen(l);
+  const dueList = leads.filter(isDue);
+  const dueLate = dueList.filter((l) => l.note.fu! < today).length;
+
+  async function saveNote(id: string, p: { fu?: string; memo?: string }, histText?: string) {
+    const l0 = leads.find((l) => l.id === id);
+    if (!l0) return;
+    const before = l0.note;
+    const optimistic: LeadNote = {
+      fu: p.fu === undefined ? before.fu : p.fu || undefined,
+      memo: p.memo === undefined ? before.memo : p.memo || undefined,
+      hist: histText ? [...before.hist, { at: new Date().toISOString(), t: histText }] : before.hist,
+    };
+    setNote(id, optimistic);
+    setErr("");
+    const r = await saveLeadNoteAction(id, p, histText).catch(() => ({ ok: false as const, error: "Could not save. Check your connection and try again." }));
+    if (!r.ok) {
+      setNote(id, before);
+      setErr(r.error);
+      return;
+    }
+    setNote(id, r.note);
+  }
+  const setFu = (id: string, d: string) => saveNote(id, { fu: d }, d ? "Contact again set for " + fmtD(d) : "Contact-again reminder cleared");
 
   async function moveTo(id: string, stage: Stage, extra?: { reason: string; dNote: string }) {
     const l0 = leads.find((l) => l.id === id);
@@ -210,8 +255,9 @@ export function SubmissionsBoard({ stages: initialStages, leads: initial, now: s
 
   const start = rangeStart(range, now);
   const inRange = useMemo(() => leads.filter((l) => ms(l.receivedAt) >= start), [leads, start]);
-  const by = (k: Stage) => inRange.filter((l) => l.state.stage === k);
-  const counts = Object.fromEntries(stages.map((x) => [x.id, by(x.id).length])) as Record<Stage, number>;
+  const by = (k: Stage) => (dueOnly ? leads.filter((l) => isDue(l) && l.state.stage === k) : inRange.filter((l) => l.state.stage === k));
+  const counts = Object.fromEntries(stages.map((x) => [x.id, inRange.filter((l) => l.state.stage === x.id).length])) as Record<Stage, number>;
+  const colCount = (k: Stage) => by(k).length;
   const total = inRange.length;
   const won = counts.won;
   const lost = counts.lost;
@@ -223,6 +269,26 @@ export function SubmissionsBoard({ stages: initialStages, leads: initial, now: s
     .sort((a, b) => b.n - a.n);
 
   const cur = sheet && sheet.kind !== "columns" ? leads.find((l) => l.id === sheet.id) : undefined;
+  const curId = sheet?.kind === "detail" ? sheet.id : "";
+  useEffect(() => {
+    setMemo(leads.find((l) => l.id === curId)?.note.memo ?? "");
+    // Only when another request opens, not on every save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curId]);
+  // Notes also save a moment after typing stops, so closing with Escape doesn't lose them.
+  useEffect(() => {
+    if (!curId) return;
+    const t = setTimeout(() => {
+      const l = leads.find((x) => x.id === curId);
+      if (l && memo.trim() !== (l.note.memo ?? "")) void saveNote(curId, { memo: memo.trim() });
+    }, 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memo]);
+  const saveMemo = () => {
+    if (!cur || memo.trim() === (cur.note.memo ?? "")) return;
+    void saveNote(cur.id, { memo: memo.trim() });
+  };
   const colIdx = Math.max(0, stages.findIndex((x) => x.id === col));
   const sent = linkStage(stages);
 
@@ -363,11 +429,33 @@ export function SubmissionsBoard({ stages: initialStages, leads: initial, now: s
       </section>
       )}
 
+      {(dueList.length > 0 || dueOnly) && (
+        <div className="k-duebar" role="status">
+          <span style={{ color: "#7A5D27", display: "inline-flex" }}>
+            <Bell />
+          </span>
+          <span className="k-tx">
+            <b>{dueList.length ? dueList.length + " to contact again" + (dueLate ? " · " + dueLate + " overdue" : "") : "No one to contact again today"}</b>
+          </span>
+          <button
+            type="button"
+            className={dueOnly ? "k-on" : ""}
+            aria-pressed={dueOnly}
+            onClick={() => {
+              if (!dueOnly && dueList.length && !dueList.some((l) => l.state.stage === col)) setCol(dueList[0].state.stage);
+              setDueOnly(!dueOnly);
+            }}
+          >
+            {dueOnly ? "Show all" : "Show them"}
+          </button>
+        </div>
+      )}
+
       <nav className="k-colnav" aria-label="Board columns" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {stages.map(({ id: k, label }) => (
           <button key={k} type="button" className={col === k ? "k-cn k-on" : "k-cn"} aria-pressed={col === k} onClick={() => setCol(k)}>
             {label}
-            <span className="k-c">{counts[k]}</span>
+            <span className="k-c">{colCount(k)}</span>
           </button>
         ))}
       </nav>
@@ -437,6 +525,18 @@ export function SubmissionsBoard({ stages: initialStages, leads: initial, now: s
                       {l.price && <span className="k-tag k-t-price">{l.price}</span>}
                       {st && <span className={st.cls}>{st.text}</span>}
                     </div>
+                    {l.note.fu && isOpen(l) && (
+                      <button type="button" className={"k-fu" + (l.note.fu < today ? " k-late" : l.note.fu === today ? " k-due" : "")} onClick={() => setSheet({ kind: "detail", id: l.id })}>
+                        <Bell />
+                        {fuText(l.note.fu)}
+                      </button>
+                    )}
+                    {l.note.memo && (
+                      <p className="k-lnote">
+                        <NoteIcon />
+                        <span>{l.note.memo}</span>
+                      </p>
+                    )}
                     <div className="k-lfoot">
                       {l.e164 && (
                         <>
@@ -683,10 +783,65 @@ export function SubmissionsBoard({ stages: initialStages, leads: initial, now: s
                       </li>
                     ))}
                   </ul>
+                  {isOpen(cur) && (
+                    <section className="k-fusec" aria-labelledby="k-fuh">
+                      <h3 id="k-fuh" style={{ margin: 0, fontSize: 15 }}>
+                        Contact again
+                      </h3>
+                      {cur.note.fu && (
+                        <div className="k-fuset">
+                          <span style={{ color: "#7A5D27" }}>
+                            <Bell />
+                            <span style={{ color: "#0E1F3D" }}>{fuText(cur.note.fu)}</span>
+                          </span>
+                          <button type="button" className="k-linkbtn" style={{ minHeight: 36 }} onClick={() => setFu(cur.id, "")}>
+                            Clear
+                          </button>
+                        </div>
+                      )}
+                      <div className="k-chips" role="group" aria-label="When to contact again">
+                        {(
+                          [
+                            [1, "Tomorrow"],
+                            [3, "In 3 days"],
+                            [7, "Next week"],
+                          ] as [number, string][]
+                        ).map(([n, label]) => {
+                          const d = oAdd(today, n);
+                          const on = cur.note.fu === d;
+                          return (
+                            <button key={n} type="button" className={on ? "k-chip k-sel" : "k-chip"} aria-pressed={on} onClick={() => !on && setFu(cur.id, d)}>
+                              {label + " · " + fmtD(d, { weekday: "short" }) + " " + Number(d.slice(8))}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <label>
+                        <span className="k-lbl" style={{ fontSize: 14 }}>
+                          Or pick a date
+                        </span>
+                        <input className="k-input" type="date" value={cur.note.fu ?? ""} onChange={(e) => setFu(cur.id, e.target.value)} style={{ background: "#fff" }} />
+                      </label>
+                    </section>
+                  )}
+                  <label>
+                    <span className="k-lbl">
+                      Notes <span className="k-opt-lbl">(only you see this)</span>
+                    </span>
+                    <textarea
+                      className="k-input"
+                      rows={4}
+                      maxLength={2000}
+                      placeholder="What they asked, best time to reach them, pets, gate code…"
+                      value={memo}
+                      onChange={(e) => setMemo(e.target.value)}
+                      onBlur={saveMemo}
+                    />
+                  </label>
                   <div>
                     <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>History</h3>
                     <ol className="k-tl">
-                      {[{ at: cur.receivedAt, t: "Submitted the quote form" }, ...cur.state.hist].map((h, i) => (
+                      {[{ at: cur.receivedAt, t: "Submitted the quote form" }, ...[...cur.state.hist, ...cur.note.hist].sort((a, b) => ms(a.at) - ms(b.at))].map((h, i) => (
                         <li key={i}>
                           <div className="k-d">{ago(h.at, now)}</div>
                           {h.t}

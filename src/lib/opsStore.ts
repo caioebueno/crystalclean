@@ -16,6 +16,7 @@ import {
   TERM_CHOICES,
   fullName,
   genVisits,
+  inPlan,
   isoOf,
   newId,
   oAdd,
@@ -23,6 +24,7 @@ import {
   oMD,
   oStep,
   planName,
+  retirePlanVisits,
   splitName,
   todayIso,
   byDate,
@@ -94,6 +96,7 @@ function cleanPlan(v: unknown): Plan | null {
   if (!v || typeof v !== "object") return null;
   const p = v as Record<string, unknown>;
   return {
+    ...(typeof p.id === "string" && /^[a-z0-9-]{2,40}$/i.test(p.id) ? { id: p.id } : {}),
     type: p.type === "once" ? "once" : "plan",
     freq: pick(p.freq, FREQS, "biweekly"),
     term: pick(p.term, TERMS, "3"),
@@ -120,6 +123,7 @@ function cleanVisit(v: unknown): Visit | null {
     note: str(x.note, 300),
     priv: raw(x.priv, 1000),
     ...(x.oneOff ? { oneOff: true } : {}),
+    ...(typeof x.pid === "string" && /^[a-z0-9-]{2,40}$/i.test(x.pid) ? { pid: x.pid } : {}),
   };
 }
 
@@ -155,6 +159,7 @@ export function cleanCustomer(body: unknown): OpsCustomer | string {
     plan: cleanPlan(b.plan),
     ...(b.paused ? { paused: true } : {}),
     ...(b.cancelled ? { cancelled: true } : {}),
+    ...(str(b.lastPlan, 120) ? { lastPlan: str(b.lastPlan, 120) } : {}),
     history,
     visits,
     linkIds: Array.isArray(b.linkIds) ? b.linkIds.slice(0, 50).map((x) => str(x, 60)).filter(validId) : [],
@@ -228,7 +233,7 @@ export async function importBookedLink(l: BookingLink, customers?: OpsCustomer[]
     const existing = all.find((c) => c.linkIds.includes(l.id)) ?? all.find((c) => samePhone(c.phone, phone));
     const { win, t } = linkWin(l);
     const first = firstOf(o);
-    const plan: Plan = { type: o.type, freq: o.freq, term: o.type === "once" ? "1" : o.term, price: o.price, ...(first ? { first } : {}), win, t, start: l.date };
+    const plan: Plan = { id: newId("p"), type: o.type, freq: o.freq, term: o.type === "once" ? "1" : o.term, price: o.price, ...(first ? { first } : {}), win, t, start: l.date };
     const visits = genVisits(plan, plan.start, oCount(plan.type, plan.freq, plan.term));
     // The first visit of the plan carries the first-visit price; every visit after it, the regular price.
     if (first && visits[0]) visits[0] = { ...visits[0], price: first };
@@ -242,7 +247,9 @@ export async function importBookedLink(l: BookingLink, customers?: OpsCustomer[]
         plan,
         paused: undefined,
         cancelled: undefined,
-        visits: fresh.visits.concat(visits),
+        // Their earlier visits stay in history but don't count toward this plan.
+        visits: retirePlanVisits(fresh).concat(visits),
+        ...(fresh.plan ? { lastPlan: planName(fresh.plan) } : {}),
         linkIds: [...new Set([...fresh.linkIds, l.id])],
         history: fresh.history.concat([...linkHistory(l, ""), booked]),
         rev: fresh.rev + 1,
@@ -291,7 +298,7 @@ export async function importBookedLink(l: BookingLink, customers?: OpsCustomer[]
 function topUp(c: OpsCustomer, today: string): OpsCustomer | null {
   const p = c.plan;
   if (!p || p.type === "once" || p.term !== "none" || c.paused || c.cancelled) return null;
-  const planned = c.visits.filter((v) => !v.oneOff).sort(byDate);
+  const planned = c.visits.filter(inPlan(c)).sort(byDate);
   const last = planned[planned.length - 1];
   if (!last || last.date > oAdd(today, 182)) return null;
   const more = genVisits(p, oStep(p.freq, last.date, 1), oCount("plan", p.freq, "6"));

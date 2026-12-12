@@ -8,13 +8,55 @@
 import { redis, storageConfigured } from "@/lib/submissions";
 import { autoName, priceLine, shownStatus, type BookingLink } from "@/lib/booking";
 
-import { DEFAULT_STAGES, FIXED_FIRST, LOST, WON, hasStage, linkStage, type HistItem, type PipeState, type StageDef } from "@/lib/pipelineStages";
+import { DEFAULT_STAGES, FIXED_FIRST, LOST, WON, hasStage, linkStage, type HistItem, type LeadNote, type PipeState, type StageDef } from "@/lib/pipelineStages";
 export * from "@/lib/pipelineStages";
 
 const KEY = "cc:pipeline";
 const STAGES_KEY = "cc:pipeline:stages";
-const g = globalThis as unknown as { __ccPipe?: Map<string, string>; __ccStages?: string };
+const NOTES_KEY = "cc:pipeline:notes";
+const g = globalThis as unknown as { __ccPipe?: Map<string, string>; __ccStages?: string; __ccNotes?: Map<string, string> };
 const memory = (g.__ccPipe ??= new Map());
+const noteMemory = (g.__ccNotes ??= new Map());
+
+const parseNote = (raw: string | undefined | null): LeadNote | undefined => {
+  if (!raw) return undefined;
+  try {
+    const n = JSON.parse(raw) as LeadNote;
+    return { fu: typeof n.fu === "string" ? n.fu : undefined, memo: typeof n.memo === "string" ? n.memo : undefined, hist: Array.isArray(n.hist) ? n.hist : [] };
+  } catch {
+    return undefined;
+  }
+};
+
+/** Contact-again reminders and notes, keyed by submission id. */
+export async function loadLeadNotes(): Promise<Record<string, LeadNote>> {
+  const out: Record<string, LeadNote> = {};
+  if (storageConfigured) {
+    const flat = (await redis<string[] | Record<string, string>>(["HGETALL", NOTES_KEY])) ?? [];
+    const pairs: [string, string][] = Array.isArray(flat)
+      ? Array.from({ length: Math.floor(flat.length / 2) }, (_, i) => [flat[i * 2], flat[i * 2 + 1]])
+      : Object.entries(flat);
+    for (const [k, v] of pairs) {
+      const n = parseNote(v);
+      if (n) out[k] = n;
+    }
+  } else {
+    for (const [k, v] of noteMemory) {
+      const n = parseNote(v);
+      if (n) out[k] = n;
+    }
+  }
+  return out;
+}
+
+export async function getLeadNote(id: string): Promise<LeadNote | undefined> {
+  return parseNote(storageConfigured ? await redis<string | null>(["HGET", NOTES_KEY, id]) : noteMemory.get(id));
+}
+
+export async function putLeadNote(id: string, n: LeadNote): Promise<void> {
+  if (storageConfigured) await redis(["HSET", NOTES_KEY, id, JSON.stringify(n)]);
+  else noteMemory.set(id, JSON.stringify(n));
+}
 
 /** The board's columns, in order. Falls back to the defaults until they're edited. */
 export async function loadStages(): Promise<StageDef[]> {

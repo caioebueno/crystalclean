@@ -1,4 +1,4 @@
-import type { PipeState } from "@/lib/pipelineStages";
+import type { LeadNote, PipeState } from "@/lib/pipelineStages";
 
 /** One quote request as the Submissions board sees it. Built on the server. */
 export type BoardLead = {
@@ -18,4 +18,6 @@ export type BoardLead = {
   /** What's stored for this request, or null when the stage is derived (new, or from a booking link). */
   saved: PipeState | null;
   state: PipeState;
+  /** Contact-again reminder and private notes. */
+  note: LeadNote;
 };

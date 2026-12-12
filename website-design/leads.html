@@ -99,6 +99,18 @@ body{margin:0}
 .next:hover{background:var(--gold2)}
 .next.out{background:#fff;box-shadow:inset 0 0 0 1.5px var(--navy)}
 .next.out:hover{background:var(--cream)}
+.fu{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;min-height:32px;padding:0 10px;border-radius:999px;border:0;background:var(--cream);color:var(--navy);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.fu.due{background:var(--goldbg);color:var(--goldt);box-shadow:inset 0 0 0 1.5px var(--gold)}
+.fu.late{background:#F7E1DC;color:#9A2A14}
+.lnote{display:flex;gap:6px;margin:0;font-size:14px;color:var(--slate);line-height:1.4}
+.lnote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.duebar{margin:12px 16px 0;display:flex;align-items:center;gap:10px;background:var(--goldbg);border:1.5px solid var(--gold);border-radius:16px;padding:6px 6px 6px 14px;font-size:15px;color:var(--navy)}
+.duebar .tx{flex:1;min-width:0}
+.duebar button{min-height:40px;padding:0 14px;border-radius:999px;border:0;background:#fff;font:inherit;font-weight:700;font-size:14px;color:var(--navy);cursor:pointer;box-shadow:inset 0 0 0 1.5px var(--navy);white-space:nowrap}
+.duebar button.on{background:var(--navy);color:#fff}
+.fusec{display:flex;flex-direction:column;gap:10px;background:var(--cream);border-radius:16px;padding:14px}
+.fuset{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:15px}
+.fuset span{display:inline-flex;align-items:center;gap:6px}
 .empty{background:transparent;border-radius:20px;border:1.5px dashed var(--ctl);padding:22px 16px;text-align:center;color:var(--slate);font-size:15px}
 .toast{position:absolute;left:16px;right:16px;bottom:84px;z-index:95;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--navy);color:#fff;border-radius:16px;padding:8px 10px 8px 16px;font-weight:700;font-size:15px;box-shadow:0 10px 30px rgba(14,31,61,.3)}
 .toast button{background:none;border:0;color:var(--gold);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 8px}
@@ -163,6 +175,7 @@ body{margin:0}
 .colh b{font-size:15px}
 .colh .c{min-width:28px;height:28px;border-radius:999px;background:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;padding:0 8px}
 .colhint{display:none}
+.duebar{margin:12px 28px 0}
 .lfoot{flex-wrap:wrap}
 .next{flex-grow:1;justify-content:center}
 .st .l{font-size:12px;letter-spacing:.05em}
@@ -210,6 +223,7 @@ body{margin:0}
 </div>
 </section>
 
+<sc-if value="{{ due.show }}" hint-placeholder-val="{{ true }}"><div class="duebar" role="status"><span style="color: #7A5D27; display: inline-flex"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg></span><span class="tx"><b>{{ due.text }}</b></span><button type="button" class="{{ due.btnCls }}" aria-pressed="{{ due.on }}" onClick="{{ due.toggle }}">{{ due.btn }}</button></div></sc-if>
 <nav class="colnav" aria-label="Board columns" onTouchStart="{{ ts }}" onTouchEnd="{{ te }}"><sc-for list="{{ cols }}" as="c" hint-placeholder-count="5"><button type="button" class="{{ c.navCls }}" aria-pressed="{{ c.cur }}" onClick="{{ c.show }}">{{ c.label }}<span class="c">{{ c.count }}</span></button></sc-for></nav>
 
 <div class="board" onTouchStart="{{ ts }}" onTouchEnd="{{ te }}">
@@ -222,6 +236,8 @@ body{margin:0}
 <div class="ltop"><button type="button" class="lname" onClick="{{ l.open }}">{{ l.name }}</button><span class="age">{{ l.age }}</span></div>
 <div class="lmeta">{{ l.home }}</div>
 <div class="tags"><span class="tag t-src">{{ l.src }}</span><span class="{{ l.priceCls }}">{{ l.price }}</span><sc-if value="{{ l.status }}" hint-placeholder-val="{{ false }}"><span class="{{ l.statusCls }}">{{ l.status }}</span></sc-if></div>
+<sc-if value="{{ l.fu }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ l.fuCls }}" onClick="{{ l.open }}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>{{ l.fu }}</button></sc-if>
+<sc-if value="{{ l.memo }}" hint-placeholder-val="{{ false }}"><p class="lnote"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/></svg><span>{{ l.memo }}</span></p></sc-if>
 <div class="lfoot">
 <a class="ib" href="{{ l.tel }}" aria-label="{{ l.callAria }}"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="#0E1F3D" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></a>
 <a class="ib" href="{{ l.sms }}" aria-label="{{ l.smsAria }}"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="#0E1F3D" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20.5l1.3-4A8 8 0 1 1 20 12z"/></svg></a>
@@ -266,6 +282,13 @@ body{margin:0}
 <div><h2 class="h2">{{ cur.name }}</h2><div class="tags" style="margin-top: 6px"><span class="tag t-src">{{ cur.src }}</span><span class="{{ cur.stageCls }}">{{ cur.stage }}</span></div></div>
 <div class="row"><a class="npill" href="{{ cur.tel }}">Call</a><a class="npill" href="{{ cur.sms }}">Text</a><a class="npill" href="{{ cur.wa }}" target="_blank" rel="noopener">WhatsApp</a></div>
 <ul class="kv"><sc-for list="{{ cur.rows }}" as="r" hint-placeholder-count="6"><li><span class="k">{{ r.k }}</span><span class="v">{{ r.v }}</span></li></sc-for></ul>
+<section class="fusec" aria-labelledby="fuh">
+<h3 id="fuh" style="margin: 0; font-size: 15px">Contact again</h3>
+<sc-if value="{{ cur.hasFu }}" hint-placeholder-val="{{ false }}"><div class="fuset"><span style="color: #7A5D27"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg><span style="color: #0E1F3D">{{ cur.fuLong }}</span></span><button type="button" class="linkbtn" style="min-height: 36px" onClick="{{ cur.clearFu }}">Clear</button></div></sc-if>
+<div class="chips" role="group" aria-label="When to contact again"><sc-for list="{{ cur.fuChips }}" as="f" hint-placeholder-count="3"><button type="button" class="{{ f.cls }}" aria-pressed="{{ f.on }}" onClick="{{ f.pick }}">{{ f.label }}</button></sc-for></div>
+<label><span class="lbl" style="font-size: 14px">Or pick a date</span><input class="input" type="date" value="{{ cur.fuDate }}" onChange="{{ cur.onFuDate }}" style="background: #fff"></label>
+</section>
+<label><span class="lbl">Notes <span class="opt-lbl">(only you see this)</span></span><textarea class="input" rows="4" placeholder="What they asked, best time to reach them, pets, gate code…" value="{{ cur.memo }}" onChange="{{ cur.onMemo }}"></textarea></label>
 <div><h3 style="margin: 0 0 8px; font-size: 15px">History</h3><ol class="tl"><sc-for list="{{ cur.hist }}" as="h" hint-placeholder-count="2"><li><div class="d">{{ h.d }}</div>{{ h.t }}</li></sc-for></ol></div>
 </div>
 <div class="sh-f"><sc-if value="{{ cur.hasNext }}" hint-placeholder-val="{{ true }}"><button type="button" class="btn" onClick="{{ cur.next }}">{{ cur.nextLabel }}</button></sc-if><div class="row" style="justify-content: center; gap: 18px"><a class="linkbtn" href="{{ adminHref }}" onClick="{{ toCreate }}">Create booking link</a><button type="button" class="linkbtn" onClick="{{ cur.move }}">Move to another stage</button></div></div>
@@ -285,7 +308,7 @@ body{margin:0}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"demo":{"editor":"enum","options":["live","move","discard","detail","discarded","week"],"default":"live"},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"demo":{"editor":"enum","options":["live","move","discard","detail","discarded","week","followup","due"],"default":"live"},"$preview":{"width":1440,"height":900}}'>
 const L_NOW = Date.UTC(2026, 10, 24, 10, 30);
 const L_STAGES = [['new', 'New', 'Not contacted yet'], ['contacted', 'Contacted', 'You reached out'], ['quoted', 'Price sent', 'Waiting for a yes'], ['won', 'Success', 'Booked'], ['lost', 'Discarded', 'Not moving forward']];
 const L_REASONS = ['No answer', 'Too expensive', 'Out of area', 'Not a fit', 'Spam'];
@@ -317,10 +340,12 @@ const L_SEED = [
   ['oct1', 'Dana Morris', '(407) 555-0170', 'Facebook ad', '2026-10-14T09:00', 'Apopka', '32703', 'home', 3, 2, 'lost', 'No answer', ''],
   ['oct2', 'Chris Hall', '(407) 555-0105', 'Instagram ad', '2026-10-05T09:00', 'Sanford', '32771', 'home', 2, 1, 'lost', 'Too expensive', '']
 ];
+const L_TODAY = '2026-11-24';
+const L_FU = { rosa: ['2026-11-24', 'Has 2 dogs, asked about pet hair. Prefers Saturdays.'], marcus: ['2026-11-21', 'Left a voicemail twice. Try a text instead.'], tasha: ['2026-11-26', '5 bed home. Wants to send photos before getting a price.'], kathy: ['2026-11-25', 'Opened the link. Checking dates with her husband.'], jordan: ['', 'Moving in Dec 1. Might want a move-in clean first.'], ben: ['2026-11-24', ''] };
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    const leads = L_SEED.map((r) => ({ id: r[0], name: r[1], phone: r[2], src: r[3], at: r[4], town: r[5], zip: r[6], type: r[7], beds: r[8], baths: r[9], stage: r[10], note: r[10] === 'lost' ? '' : (r[11] || ''), reason: r[10] === 'lost' ? r[11] : '', dNote: r[12] || '', hist: [] }));
+    const leads = L_SEED.map((r) => ({ id: r[0], name: r[1], phone: r[2], src: r[3], at: r[4], town: r[5], zip: r[6], type: r[7], beds: r[8], baths: r[9], stage: r[10], note: r[10] === 'lost' ? '' : (r[11] || ''), reason: r[10] === 'lost' ? r[11] : '', dNote: r[12] || '', hist: [], fu: (L_FU[r[0]] || [])[0] || '', memo: (L_FU[r[0]] || [])[1] || '' }));
     const demo = props.demo || 'live';
     const st = { leads, range: 'month', col: 'new', sheet: null, pick: '', reason: '', dNote: '', toast: null, prev: null, dragId: '', over: '', flash: '', mobile: false };
     if (demo === 'move') { st.col = 'contacted'; st.sheet = { kind: 'move', id: 'rosa' }; st.pick = 'quoted'; }
@@ -328,6 +353,8 @@ class Component extends DCLogic {
     if (demo === 'detail') { st.sheet = { kind: 'detail', id: 'lena' }; }
     if (demo === 'discarded') st.col = 'lost';
     if (demo === 'week') st.range = 'week';
+    if (demo === 'followup') { st.col = 'contacted'; st.sheet = { kind: 'detail', id: 'rosa' }; }
+    if (demo === 'due') { st.dueOnly = true; st.col = 'contacted'; }
     this.state = st;
   }
   componentDidMount() {
@@ -352,7 +379,7 @@ class Component extends DCLogic {
     const moveTo = (id, stage, extra) => {
       const prev = s.leads;
       const l0 = s.leads.find((l) => l.id === id);
-      const leads = s.leads.map((l) => (l.id === id ? Object.assign({}, l, { stage, reason: stage === 'lost' ? (extra && extra.reason) || l.reason : '', dNote: stage === 'lost' ? (extra && extra.dNote) || '' : l.dNote, note: stage === 'won' && !l.note ? 'Booked' : (stage === 'quoted' && !l.note ? 'Price texted' : l.note), hist: l.hist.concat([{ d: 'Just now', t: stage === 'lost' ? 'Discarded: ' + ((extra && extra.reason) || '') : 'Moved to ' + stageName(stage) }]) }) : l));
+      const leads = s.leads.map((l) => (l.id === id ? Object.assign({}, l, { fu: stage === 'won' || stage === 'lost' ? '' : l.fu, stage, reason: stage === 'lost' ? (extra && extra.reason) || l.reason : '', dNote: stage === 'lost' ? (extra && extra.dNote) || '' : l.dNote, note: stage === 'won' && !l.note ? 'Booked' : (stage === 'quoted' && !l.note ? 'Price texted' : l.note), hist: l.hist.concat([{ d: 'Just now', t: stage === 'lost' ? 'Discarded: ' + ((extra && extra.reason) || '') : 'Moved to ' + stageName(stage) }]) }) : l));
       set({ leads, sheet: null, pick: '', reason: '', dNote: '', flash: id, col: s.mobile ? s.col : s.col });
       clearTimeout(this.ft); this.ft = setTimeout(() => this.setState({ flash: '' }), 2300);
       showToast(l0.name.split(' ')[0] + (stage === 'lost' ? ' discarded' : stage === 'new' && l0.stage === 'lost' ? ' restored to New' : ' moved to ' + stageName(stage)), prev);
@@ -361,10 +388,17 @@ class Component extends DCLogic {
     const total = inRange.length, won = counts.won, lost = counts.lost, open = total - won - lost;
     const pct = (n) => (total ? Math.round(n / total * 100) : 0);
     const reasonCounts = L_REASONS.map((r) => ({ label: r, n: inRange.filter((l) => l.stage === 'lost' && l.reason === r).length })).filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
+    const lD = (d) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)));
+    const addD = (n) => { const d = lD(L_TODAY); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const fmtD = (d, o) => lD(d).toLocaleDateString('en-US', Object.assign({ timeZone: 'UTC' }, o || { weekday: 'short', month: 'short', day: 'numeric' }));
+    const fuText = (d) => d === L_TODAY ? 'Contact again today' : d < L_TODAY ? 'Contact again · overdue since ' + fmtD(d, { month: 'short', day: 'numeric' }) : d === addD(1) ? 'Contact again tomorrow' : 'Contact again ' + fmtD(d);
+    const updLead = (id, p, h) => set({ leads: s.leads.map((l) => (l.id === id ? Object.assign({}, l, p, h ? { hist: l.hist.concat([{ d: 'Just now', t: h }]) } : {}) : l)) });
+    const isDue = (l) => !!l.fu && l.fu <= L_TODAY && l.stage !== 'won' && l.stage !== 'lost';
     const cardOf = (l) => {
       const nx = nextOf[l.stage];
       const waitNew = l.stage === 'new' && (L_NOW - lT(l.at)) > 3600000;
       return {
+        fu: l.fu ? fuText(l.fu) : '', fuCls: !l.fu ? 'fu' : l.fu < L_TODAY ? 'fu late' : l.fu === L_TODAY ? 'fu due' : 'fu', memo: l.memo,
         name: l.name, age: ago(l.at), home: homeOf(l), src: l.src, price: priceOf(l), priceCls: 'tag t-price',
         status: l.stage === 'lost' ? l.reason + (l.dNote ? ' · ' + l.dNote : '') : l.stage === 'won' ? l.note : l.stage === 'quoted' ? l.note : (waitNew ? 'Waiting ' + ago(l.at).replace(' ago', '') : ''),
         statusCls: l.stage === 'lost' ? 'tag t-lost' : l.stage === 'won' ? 'tag t-won' : l.stage === 'quoted' ? 'tag t-link' : 'tag t-wait',
@@ -388,6 +422,10 @@ class Component extends DCLogic {
         tel: 'tel:+1' + digits(cur.phone), sms: 'sms:+1' + digits(cur.phone), wa: 'https://wa.me/1' + digits(cur.phone),
         rows: [{ k: 'Received', v: new Date(lT(cur.at)).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }) }, { k: 'Mobile', v: cur.phone }, { k: 'Home', v: (cur.type === 'rental' ? 'Vacation rental' : 'Home') + ' · ' + (cur.beds === 0 ? 'Studio' : cur.beds + ' bed') + ' · ' + bath(cur.baths) + ' bath' }, { k: 'ZIP', v: cur.zip + ' · ' + cur.town }, { k: 'Price shown', v: priceOf(cur) }, { k: 'Came from', v: cur.src }],
         hist: [{ d: ago(cur.at), t: 'Submitted the quote form' }].concat(cur.hist),
+        hasFu: !!cur.fu, fuLong: cur.fu ? fuText(cur.fu) : '', fuDate: cur.fu, clearFu: () => updLead(cur.id, { fu: '' }, 'Contact-again reminder cleared'),
+        fuChips: [[1, 'Tomorrow'], [3, 'In 3 days'], [7, 'Next week']].map((x) => { const d = addD(x[0]); const on = cur.fu === d; return { label: x[1] + ' · ' + fmtD(d, { weekday: 'short' }) + ' ' + Number(d.slice(8)), on, cls: on ? 'chip sel' : 'chip', pick: () => updLead(cur.id, { fu: d }, 'Contact again set for ' + fmtD(d)) }; }),
+        onFuDate: (e) => { const v = e.target.value; updLead(cur.id, { fu: v }, v ? 'Contact again set for ' + fmtD(v) : 'Contact-again reminder cleared'); },
+        memo: cur.memo, onMemo: (e) => updLead(cur.id, { memo: e.target.value }),
         hasNext: !!nx, nextLabel: nx ? nx[1] : '', next: nx ? () => moveTo(cur.id, nx[0]) : null,
         move: () => set({ sheet: { kind: 'move', id: cur.id }, pick: '' }) };
     }
@@ -395,9 +433,10 @@ class Component extends DCLogic {
       rootRef: (el) => { this.rootEl = el; },
       opsHref: 'calendar.html', adminHref: 'admin.html',
       toCal: flag('cc-ops-view', 'cal'), toCust: flag('cc-ops-view', 'customers'), toLinks: flag('cc-admin-view', 'links'), toCreate: flag('cc-admin-view', 'create'),
+      due: (() => { const n = s.leads.filter(isDue).length; const late = s.leads.filter((l) => isDue(l) && l.fu < L_TODAY).length; return { show: n > 0 || s.dueOnly, on: !!s.dueOnly, text: n ? n + ' to contact again' + (late ? ' · ' + late + ' overdue' : '') : 'No one to contact again today', btn: s.dueOnly ? 'Show all' : 'Show them', btnCls: s.dueOnly ? 'on' : '', toggle: () => set({ dueOnly: !s.dueOnly, col: !s.dueOnly ? (s.leads.filter(isDue).map((l) => l.stage)[0] || s.col) : s.col }) }; })(),
       ranges: [['week', 'This week'], ['month', 'This month'], ['all', 'All time']].map((r) => ({ label: r[1], on: s.range === r[0], cls: s.range === r[0] ? 'segb on' : 'segb', pick: () => set({ range: r[0] }) })),
       stat: { total, contacted: total - counts.new, won, lost, open, rate: pct(won) + '%', wW: 'width:' + pct(won) + '%', oW: 'width:' + pct(open) + '%', xW: 'width:' + pct(lost) + '%', barAria: won + ' success, ' + open + ' open, ' + lost + ' discarded out of ' + total, hasReasons: reasonCounts.length > 0, reasons: reasonCounts },
-      cols: L_STAGES.map((x, i) => { const cards = inRange.filter((l) => l.stage === x[0]).sort((a, b) => lT(b.at) - lT(a.at)); return {
+      cols: L_STAGES.map((x, i) => { const cards = inRange.filter((l) => l.stage === x[0] && (!s.dueOnly || isDue(l))).sort((a, b) => lT(b.at) - lT(a.at)); return {
         label: x[1], count: cards.length, hint: x[2], aria: x[1] + ', ' + cards.length, cur: s.col === x[0],
         navCls: s.col === x[0] ? 'cn on' : 'cn', colCls: 'col' + (s.col === x[0] ? ' cur' : '') + (s.over === x[0] ? ' over' : ''),
         show: () => set({ col: x[0] }), cards: cards.map(cardOf), empty: !cards.length,

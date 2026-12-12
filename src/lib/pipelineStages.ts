@@ -85,3 +85,11 @@ export type PipeState = {
   hist: HistItem[];
   updatedAt: string;
 };
+
+/** "Contact again" reminder and private notes for a request. Kept apart from the stage, so editing them never moves a card. */
+export type LeadNote = {
+  /** YYYY-MM-DD in Florida time, or empty for no reminder. */
+  fu?: string;
+  memo?: string;
+  hist: HistItem[];
+};
