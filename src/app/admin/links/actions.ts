@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isAdmin } from "@/lib/adminAuth";
 import { cleanInput, getLink, putLink, saveLink } from "@/lib/bookingStore";
+import { cancelBookedVisits, restoreBookedVisits } from "@/lib/opsStore";
 
 export async function saveLinkAction(body: unknown, editingId?: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   if (!(await isAdmin())) return { ok: false, error: "You were signed out. Sign in again at /admin." };
@@ -22,7 +23,8 @@ export async function cancelLinkAction(id: string) {
   if (!(await isAdmin())) return { ok: false };
   const l = await getLink(id);
   if (!l || l.status === "cancelled") return { ok: false };
-  await putLink({ ...l, status: "cancelled", prevStatus: l.status, updatedAt: new Date().toISOString() });
+  const cancelledVisits = await cancelBookedVisits(l);
+  await putLink({ ...l, status: "cancelled", prevStatus: l.status, ...(cancelledVisits.length ? { cancelledVisits } : {}), updatedAt: new Date().toISOString() });
   revalidatePath("/admin/links");
   return { ok: true };
 }
@@ -31,7 +33,8 @@ export async function undoCancelAction(id: string) {
   if (!(await isAdmin())) return { ok: false };
   const l = await getLink(id);
   if (!l || l.status !== "cancelled") return { ok: false };
-  await putLink({ ...l, status: l.prevStatus ?? "sent", prevStatus: undefined, updatedAt: new Date().toISOString() });
+  await restoreBookedVisits(l);
+  await putLink({ ...l, status: l.prevStatus ?? "sent", prevStatus: undefined, cancelledVisits: undefined, updatedAt: new Date().toISOString() });
   revalidatePath("/admin/links");
   return { ok: true };
 }

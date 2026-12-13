@@ -408,3 +408,47 @@ export async function bookFromAdmin(linkId: string, optionId: string) {
   if (fresh) await importBookedLink(fresh);
   return "";
 }
+
+/**
+ * Cancelling a link that was already booked cancels the cleanings it placed: the plan it created
+ * loses its upcoming visits (they come off the calendar and its totals) and is marked cancelled.
+ * Returns the ids of the visits it cancelled, for undo.
+ */
+export async function cancelBookedVisits(l: BookingLink): Promise<string[]> {
+  if (l.status !== "booked" || !l.customerId) return [];
+  const c = await getCustomer(l.customerId);
+  const p = c?.plan;
+  if (!c || !p || p.start !== l.date || !c.linkIds.includes(l.id)) return [];
+  const today = todayIso();
+  const ids = c.visits.filter((v) => inPlan(c)(v) && v.date >= today && (v.status === "scheduled" || v.status === "rescheduled" || v.status === "paused")).map((v) => v.id);
+  if (!ids.length) return [];
+  const set = new Set(ids);
+  await putCustomer({
+    ...c,
+    cancelled: true,
+    paused: undefined,
+    visits: c.visits.map((v) => (set.has(v.id) ? { ...v, status: "cancelled" } : v)),
+    history: c.history.concat([{ d: today, t: `Booking link cancelled · ${ids.length} upcoming ${ids.length === 1 ? "visit" : "visits"} cancelled` }]),
+    rev: c.rev + 1,
+    updatedAt: new Date().toISOString(),
+  });
+  return ids;
+}
+
+/** Undo of cancelBookedVisits: the visits it cancelled go back on the schedule. */
+export async function restoreBookedVisits(l: BookingLink) {
+  const ids = new Set(l.cancelledVisits ?? []);
+  if (!ids.size || !l.customerId) return;
+  const c = await getCustomer(l.customerId);
+  if (!c) return;
+  const back = c.visits.filter((v) => ids.has(v.id) && v.status === "cancelled").length;
+  if (!back) return;
+  await putCustomer({
+    ...c,
+    cancelled: undefined,
+    visits: c.visits.map((v) => (ids.has(v.id) && v.status === "cancelled" ? { ...v, status: "scheduled" } : v)),
+    history: c.history.concat([{ d: todayIso(), t: `Booking link cancel undone · ${back} ${back === 1 ? "visit" : "visits"} back on the schedule` }]),
+    rev: c.rev + 1,
+    updatedAt: new Date().toISOString(),
+  });
+}
