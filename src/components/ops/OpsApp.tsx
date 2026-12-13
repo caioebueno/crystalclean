@@ -429,7 +429,8 @@ export function OpsApp({
     return st.status === "Ending soon" && st.cnt.length > 0 && st.cnt[st.cnt.length - 1].id === v.id;
   };
   const live = (v: CV) => v.status !== "cancelled" && v.status !== "skipped";
-  const onCal = (v: CV) => v.status !== "paused";
+  /** Paused and cancelled visits stay in the customer's history but never show on the calendar or count toward its totals. */
+  const onCal = (v: CV) => v.status !== "paused" && v.status !== "cancelled";
   const dayVisits = (d: string) => allVisits.filter((v) => v.date === d && onCal(v)).sort((a, b) => oHours(a.win, a.t)[0] - oHours(b.win, b.t)[0]);
   const openVisit = (v: CV) => () => {
     setSheet({ kind: "visit", vid: v.id, mode: "detail" });

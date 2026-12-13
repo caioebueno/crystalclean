@@ -70,6 +70,8 @@ export type BookingLink = LinkInput & {
   prevStatus?: LinkStatus;
   /** The customer this booking created or joined in the Customers tab. */
   customerId?: string;
+  /** Visits that cancelling this booked link cancelled, so "Undo" can put them back. */
+  cancelledVisits?: string[];
 };
 
 /** What the customer page receives. */
