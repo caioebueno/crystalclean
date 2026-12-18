@@ -89,6 +89,8 @@ type Form = {
   freq: OFreq;
   term: Term;
   price: string;
+  /** Optional first-clean price for a plan (visit 1 only). */
+  first: string;
   start: string;
   win: OWin;
   t: string;
@@ -116,6 +118,7 @@ const blankForm = (): Form => ({
   freq: "biweekly",
   term: "3",
   price: "",
+  first: "",
   start: "",
   win: "afternoon",
   t: "13:00",
@@ -550,8 +553,10 @@ export function OpsApp({
   };
   const fonStr = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFm({ [k]: e.target.value } as Partial<Form>);
   const fOngoing = fm.planType !== "once" && fm.term === "none";
+  const fFirstRaw = cleanPrice(fm.first);
+  const fFirst = fm.planType !== "once" && Number(fFirstRaw) && fFirstRaw !== cleanPrice(fm.price) ? fFirstRaw : "";
   const fDates = fm.start ? planDates(fm.planType, fm.freq, fm.term, fm.start, fOngoing ? 4 : undefined) : [];
-  const fPreview = !fm.start ? "Pick a first date to see the visits." : fOngoing ? O_FREQ[fm.freq] + " from " + oMD(fm.start) + ", ongoing · $" + (fm.price || "—") + " per clean" : listPreview(fDates, fm.price);
+  const fPreview = !fm.start ? "Pick a first date to see the visits." : fOngoing ? O_FREQ[fm.freq] + " from " + oMD(fm.start) + ", ongoing · $" + (fm.price || "—") + " per clean" + (fFirst ? " (first clean $" + fFirst + ")" : "") : listPreview(fDates, cleanPrice(fm.price), fFirst);
   const taken = (qp: QuotePick) => custs.some((c) => !c.virtual && (c.qid === qp.qid || (digits(qp.cust.phone).length >= 10 && digits(c.phone).endsWith(digits(qp.cust.phone).slice(-10)))));
   const sources = quotes
     .filter((qp) => !taken(qp))
@@ -616,8 +621,9 @@ export function OpsApp({
     if (!Number(cleanPrice(fm.price))) miss.push("a price");
     if (!fm.start) miss.push("a first date");
     if (miss.length) return setFErr("Add " + miss.join(", ") + " to save.");
-    const plan: Plan = { id: newId("p"), type: fm.planType, freq: fm.freq, term: fm.planType === "once" ? "1" : fm.term, price: cleanPrice(fm.price), win: fm.win, t: fm.t, start: fm.start };
+    const plan: Plan = { id: newId("p"), type: fm.planType, freq: fm.freq, term: fm.planType === "once" ? "1" : fm.term, price: cleanPrice(fm.price), ...(fFirst ? { first: fFirst } : {}), win: fm.win, t: fm.t, start: fm.start };
     const nv = genVisits(plan, plan.start, oCount(plan.type, plan.freq, plan.term));
+    if (fFirst && nv[0]) nv[0] = { ...nv[0], price: fFirst };
     const now = new Date().toISOString();
     const c: OpsCustomer = {
       id: newId("c").toLowerCase(),
@@ -638,7 +644,7 @@ export function OpsApp({
       quoteNotes: fm.quoteNotes,
       important: fm.important,
       plan,
-      history: [{ d: today, t: (fm.src ? "Added from quote request" : "Added by hand") + ": " + planName(plan) + " · $" + plan.price + (plan.type === "plan" ? " per clean" : "") }],
+      history: [{ d: today, t: (fm.src ? "Added from quote request" : "Added by hand") + ": " + planName(plan) + " · $" + plan.price + (plan.type === "plan" ? " per clean" : "") + (fFirst ? " (first clean $" + fFirst + ")" : "") }],
       visits: nv,
       linkIds: [],
       ...(fm.qid ? { qid: fm.qid } : {}),
@@ -1361,7 +1367,7 @@ export function OpsApp({
   const openAddPlan = (c: OpsCustomer) => {
     const pp = c.plan;
     setSheet({ kind: "addPlan", cid: c.id });
-    setTmp({ pCid: c.id, pType: "plan", pFreq: pp && pp.type === "plan" ? pp.freq : "biweekly", pTerm: "3", pPrice: pp ? pp.price : "", pStart: "", pWin: pp ? pp.win : "afternoon", pT: pp ? pp.t : "13:00" });
+    setTmp({ pCid: c.id, pType: "plan", pFreq: pp && pp.type === "plan" ? pp.freq : "biweekly", pTerm: "3", pPrice: pp ? pp.price : "", pFirst: "", pStart: "", pWin: pp ? pp.win : "afternoon", pT: pp ? pp.t : "13:00" });
   };
 
   const renderAddPlan = () => {
@@ -1374,6 +1380,9 @@ export function OpsApp({
     const pStart = tStr("pStart");
     const pPrice = tStr("pPrice");
     const isPlan = pType !== "once";
+    // Optional first-clean price for plans: visit 1 uses it, every visit after it uses the regular price.
+    const pFirstRaw = cleanPrice(tStr("pFirst"));
+    const pFirst = isPlan && Number(pFirstRaw) && pFirstRaw !== cleanPrice(pPrice) ? pFirstRaw : "";
     const pst = pc ? statMap[pc.id] : undefined;
     const hasActive = !!pc?.plan && !pc.cancelled && !!pst && (pst.status === "Active" || pst.status === "Ending soon" || pst.status === "Paused");
     const ongoing = isPlan && pTerm === "none";
@@ -1381,7 +1390,7 @@ export function OpsApp({
     const hol = dates.filter((d) => holiday(d));
     const preview = !pStart
       ? "Pick a first date to see the visits."
-      : (ongoing ? O_FREQ[pFreq] + " from " + oMD(pStart) + ", ongoing · $" + (pPrice || "—") + " per clean" : listPreview(dates, cleanPrice(pPrice))) +
+      : (ongoing ? O_FREQ[pFreq] + " from " + oMD(pStart) + ", ongoing · $" + (pPrice || "—") + " per clean" + (pFirst ? " (first clean $" + pFirst + ")" : "") : listPreview(dates, cleanPrice(pPrice), pFirst)) +
         (hol.length ? " · " + hol.map((d) => oMD(d) + " is " + holiday(d)).join(", ") : "");
     const opts = custs.filter((c) => !c.virtual && !(c.pending && !c.plan));
     const apply = () => {
@@ -1390,12 +1399,13 @@ export function OpsApp({
       if (!Number(cleanPrice(pPrice))) miss.push("a price");
       if (!pStart) miss.push("a first date");
       if (miss.length || !pc) return setT({ pErr: "Add " + miss.join(", ") + " to continue." });
-      const plan: Plan = { id: newId("p"), type: pType, freq: pFreq, term: isPlan ? pTerm : "1", price: cleanPrice(pPrice), win: pWin, t: tStr("pT", "13:00"), start: pStart };
+      const plan: Plan = { id: newId("p"), type: pType, freq: pFreq, term: isPlan ? pTerm : "1", price: cleanPrice(pPrice), ...(pFirst ? { first: pFirst } : {}), win: pWin, t: tStr("pT", "13:00"), start: pStart };
       const nv = genVisits(plan, plan.start, oCount(plan.type, plan.freq, plan.term));
+      if (pFirst && nv[0]) nv[0] = { ...nv[0], price: pFirst };
       const drop = new Set(upcomingOf(pc).map((v) => v.id));
       const pn = planName(plan);
       mutate(pc.id, (c) =>
-        hist((hasActive ? "Plan replaced: " : "Plan added: ") + pn + " · $" + plan.price + (plan.type === "plan" ? " per clean" : ""))({
+        hist((hasActive ? "Plan replaced: " : "Plan added: ") + pn + " · $" + plan.price + (plan.type === "plan" ? " per clean" : "") + (pFirst ? " (first clean $" + pFirst + ")" : ""))({
           ...c,
           plan,
           cancelled: undefined,
@@ -1474,6 +1484,14 @@ export function OpsApp({
               <span className="lbl">{isPlan ? "Price per clean" : "Price"}</span>
               <input className="input" inputMode="decimal" placeholder="$" value={pPrice} onChange={(e) => setT({ pPrice: e.target.value, pErr: "" })} />
             </label>
+            {isPlan && (
+              <label>
+                <span className="lbl">
+                  First clean price <span className="opt-lbl">(optional)</span>
+                </span>
+                <input className="input" inputMode="decimal" placeholder={pPrice ? "$" + cleanPrice(pPrice) : "Same as every clean"} value={tStr("pFirst")} onChange={(e) => setT({ pFirst: e.target.value, pErr: "" })} />
+              </label>
+            )}
             <label>
               <span className="lbl">First date</span>
               <input className="input" type="date" value={pStart} onChange={(e) => setT({ pStart: e.target.value, pErr: "" })} />
@@ -2016,7 +2034,7 @@ export function OpsApp({
             ))}
             {!sources.length && <p className="vaddr" style={{ margin: 0 }}>{quotes.length ? "No other quote requests to pick from." : "No quote requests yet."} Booked links become customers on their own.</p>}
           </div>
-          <button type="button" className="linkbtn" style={{ alignSelf: "flex-start" }} onClick={() => setForm({ ...blankForm(), planType: fm.planType, freq: fm.freq, term: fm.term, price: fm.price, start: fm.start, win: fm.win, t: fm.t })}>
+          <button type="button" className="linkbtn" style={{ alignSelf: "flex-start" }} onClick={() => setForm({ ...blankForm(), planType: fm.planType, freq: fm.freq, term: fm.term, price: fm.price, first: fm.first, start: fm.start, win: fm.win, t: fm.t })}>
             Enter manually
           </button>
         </section>
@@ -2159,6 +2177,14 @@ export function OpsApp({
               <span className="lbl">{fm.planType === "once" ? "Price" : "Price per clean"}</span>
               <input className="input" inputMode="decimal" placeholder="$" value={fm.price} onChange={fonStr("price")} />
             </label>
+            {fm.planType !== "once" && (
+              <label>
+                <span className="lbl">
+                  First clean price <span className="opt-lbl">(optional)</span>
+                </span>
+                <input className="input" inputMode="decimal" placeholder={fm.price ? "$" + cleanPrice(fm.price) : "Same as every clean"} value={fm.first} onChange={fonStr("first")} />
+              </label>
+            )}
             <label>
               <span className="lbl">First date</span>
               <input className="input" type="date" value={fm.start} onChange={fonStr("start")} />
@@ -2536,7 +2562,7 @@ export function OpsApp({
                         </svg>
                         Add customer
                       </button>
-                      <button type="button" className="mi" onClick={() => { setSheet({ kind: "addPlan", cid: "" }); setTmp({ pCid: "", pType: "plan", pFreq: "biweekly", pTerm: "3", pPrice: "", pStart: sel, pWin: "afternoon", pT: "13:00" }); }}>
+                      <button type="button" className="mi" onClick={() => { setSheet({ kind: "addPlan", cid: "" }); setTmp({ pCid: "", pType: "plan", pFreq: "biweekly", pTerm: "3", pPrice: "", pFirst: "", pStart: sel, pWin: "afternoon", pT: "13:00" }); }}>
                         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0E1F3D" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M8 17h6" />
                         </svg>

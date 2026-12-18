@@ -24,7 +24,7 @@ export type Plan = {
   freq: OFreq;
   term: Term;
   price: string;
-  /** What the first visit of the plan cost, when it differed from `price` (set from a booking link). */
+  /** What the first visit of the plan cost, when it differed from `price` (set from a booking link or the admin "Add a plan" form). */
   first?: string;
   win: OWin;
   /** HH:MM, used when win is "custom". */
