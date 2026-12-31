@@ -11,7 +11,7 @@ export default function Page() {
     url: site.url,
     telephone: site.phoneE164,
     areaServed: site.cities.map((c) => ({ "@type": "City", name: `${c}, FL` })),
-    sameAs: [`https://instagram.com/${site.instagram}`],
+    sameAs: [`https://www.instagram.com/${site.instagram}/`],
   };
   return (
     <>

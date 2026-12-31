@@ -7,7 +7,7 @@ export const site = {
   url: (process.env.NEXT_PUBLIC_SITE_URL || "https://crystalcleanorlando.vercel.app").replace(/\/$/, ""),
   phoneE164: "+19297669288",
   phoneDisplay: "(929) 766-9288",
-  instagram: "crystalclean.fl",
+  instagram: "crystalclean.orlando",
   /** Shown in the "Service area" section and in the search-engine data. Everything within about 1 hour of Four Corners. */
   cities: [
     "Orlando", "Winter Park", "Kissimmee", "Lake Nona", "Windermere", "Dr. Phillips",

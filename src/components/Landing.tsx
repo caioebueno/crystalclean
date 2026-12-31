@@ -875,8 +875,8 @@ export default function Landing() {
             <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
               <b>Contact</b>
               <a href={textUsHref}>Text us {site.phoneDisplay}</a>
-              <a href="https://instagram.com/crystalclean.fl" target="_blank" rel="noopener">
-                Instagram @crystalclean.fl
+              <a href={`https://www.instagram.com/${site.instagram}/`} target="_blank" rel="noopener">
+                Instagram @{site.instagram}
               </a>
             </div>
           </div>
